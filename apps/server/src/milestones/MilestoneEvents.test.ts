@@ -105,7 +105,11 @@ interface Answer {
 
 const settled = (
   id: string,
-  options: { readonly project?: string; readonly at?: string } = {},
+  options: {
+    readonly project?: string;
+    readonly at?: string;
+    readonly outcome?: Extract<MilestoneEvent, { type: "thread.run_settled" }>["outcome"];
+  } = {},
 ): MilestoneEvent => ({
   id: MilestoneId.make(id),
   type: "thread.run_settled",
@@ -116,7 +120,7 @@ const settled = (
   actor: { type: "agent" },
   isSubagentChild: false,
   runId: RunId.make(`run:${id}`),
-  outcome: "completed",
+  outcome: options.outcome ?? "completed",
 });
 
 type JsonRpcResponse = {
@@ -372,6 +376,33 @@ it.effect("polls from now, then pages forward and says when a cursor fell behind
       ids: ["fresh"],
       truncated: true,
     });
+  }).pipe(Effect.scoped, Effect.provide(layerTest)),
+);
+
+it.effect("filters settled runs by outcome before paging and advances past skipped runs", () =>
+  Effect.gen(function* () {
+    const hub = yield* MilestoneHub.MilestoneHub;
+    const { poll, call } = yield* serve;
+    const { cursor } = yield* poll({ cursor: null });
+    const args = { projectIds: ["project:a"], outcomes: ["failed", "interrupted"] };
+    yield* hub.publish(settled("done"));
+    yield* hub.publish(settled("other", { outcome: "failed", project: "project:b" }));
+    yield* hub.publish(settled("failed", { outcome: "failed" }));
+    yield* hub.publish(settled("interrupted", { outcome: "interrupted" }));
+    yield* hub.publish(settled("cancelled", { outcome: "cancelled" }));
+
+    const first = yield* poll({ cursor, arguments: args, maxEvents: 1 });
+    expect(first).toMatchObject({ ids: ["failed"], hasMore: true });
+    const last = yield* poll({ cursor: first.cursor, arguments: args });
+    expect(last).toMatchObject({ ids: ["interrupted"], hasMore: false });
+    expect((yield* poll({ cursor: last.cursor })).ids).toEqual([]);
+    expect((yield* poll({ cursor, arguments: { outcomes: [] } })).ids).toEqual([]);
+    const invalid = yield* call("events/poll", {
+      name: "thread.run_settled",
+      cursor,
+      arguments: { outcomes: ["running"] },
+    });
+    expect(invalid.error?.code).toBe(-32602);
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
 

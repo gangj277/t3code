@@ -56,12 +56,14 @@ const WorkflowRunFields = {
   parentWorkflowRunId: Schema.NullOr(TrimmedNonEmptyString),
 };
 
+const RunOutcome = Schema.Literals(["completed", "failed", "interrupted", "cancelled"]);
+
 export const MilestoneEvent = Schema.Union([
   Schema.Struct({
     ...MilestoneEnvelope.fields,
     type: Schema.Literal("thread.run_settled"),
     runId: RunId,
-    outcome: Schema.Literals(["completed", "failed", "interrupted", "cancelled"]),
+    outcome: RunOutcome,
   }),
   Schema.Struct({
     ...MilestoneEnvelope.fields,
@@ -162,6 +164,9 @@ export type MilestoneEventType = typeof MilestoneEventType.Type;
 
 export const MilestoneFilter = Schema.Struct({
   types: Schema.optional(Schema.Array(MilestoneEventType)),
+  outcomes: Schema.optional(
+    Schema.Array(RunOutcome).annotate({ description: "Only settled runs with these outcomes." }),
+  ),
   projectIds: Schema.optional(Schema.Array(ProjectId)),
   threadIds: Schema.optional(Schema.Array(ThreadId)),
   /** Workflow names. Given, it matches only workflow milestones. */
@@ -177,6 +182,8 @@ export type MilestoneFilter = typeof MilestoneFilter.Type;
 export const milestoneMatches = (event: MilestoneEvent, filter: MilestoneFilter = {}): boolean =>
   (filter.includeSubagentChildren === true || !event.isSubagentChild) &&
   (filter.types === undefined || filter.types.includes(event.type)) &&
+  (filter.outcomes === undefined ||
+    (event.type === "thread.run_settled" && filter.outcomes.includes(event.outcome))) &&
   (filter.projectIds === undefined ||
     (event.projectId !== null && filter.projectIds.includes(event.projectId))) &&
   (filter.threadIds === undefined ||

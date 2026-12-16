@@ -2,7 +2,7 @@ import {
   AuthSessionId,
   type MilestoneEvent as MilestoneEventValue,
   MilestoneEvent,
-  type MilestoneFilter,
+  MilestoneFilter,
   ProjectId,
   ThreadId,
   TrimmedNonEmptyString,
@@ -39,6 +39,11 @@ const Parameters = Schema.Struct({
     }),
   ),
   includeSubagentChildren,
+});
+
+const SettledParameters = Schema.Struct({
+  ...Parameters.fields,
+  outcomes: MilestoneFilter.fields.outcomes,
 });
 
 const WorkflowParameters = Schema.Struct({
@@ -108,7 +113,13 @@ export const make = Effect.gen(function* () {
   return {
     threads: MilestoneEvent.members
       .filter((payload) => !isWorkflow(payload))
-      .map((payload) => eventOf(context, payload, Parameters)),
+      .map((payload) =>
+        eventOf(
+          context,
+          payload,
+          payload.fields.type.literal === "thread.run_settled" ? SettledParameters : Parameters,
+        ),
+      ),
     workflows: MilestoneEvent.members
       .filter(isWorkflow)
       .map((payload) => eventOf(context, payload, WorkflowParameters)),

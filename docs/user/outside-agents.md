@@ -41,6 +41,8 @@ Tools that act as a running T3 thread (`delegate_task`, `create_threads`, `reque
 - Pass `projectId` or `threadId` explicitly (or `allProjects: true` on `t3_thread_list`).
 - **MCP Events (`io.modelcontextprotocol/events`)**: Bots can poll, stream, or subscribe via HTTPS webhooks (up to 1-hour leases; latest 1,000 milestones buffered in memory) for turn, approval, guest, PR watch, and workflow events. For local webhook testing, set `T3CODE_MCP_WEBHOOK_ALLOWED_HOSTS=localhost,127.0.0.1` on the server.
 
+For `thread.run_settled`, pass `"arguments": { "outcomes": ["failed", "interrupted"] }` to receive only failures and interruptions. The filter works with polling, streams and webhooks. Omit `outcomes` to include all four outcomes (also `completed` and `cancelled`). An empty list matches none. Subscribe separately to `thread.needs_input` for questions and approvals.
+
 ## Host scripts (`t3 thread`)
 
 On the server machine itself, drive threads directly without OAuth:
